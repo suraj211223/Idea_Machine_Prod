@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+gemma-service/.venv/
+gemma-service/__pycache__/
+gemma-service/tests/__pycache__/
+**/__pycache__/
+*.pyc
+
+# Next.js build & caches
+.next/
+out/
+build/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Local model weights, converted adapters, and HF caches
+gemma-service/.cache/
+gemma-service/adapters/
+*.safetensors
+*.bin
+*.gguf
+
+# Superpowers scratch & OS files
+.superpowers/
+.DS_Store
