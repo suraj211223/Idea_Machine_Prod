@@ -10,6 +10,151 @@ Each section can be copied to the clipboard individually. If either provider fai
 
 ---
 
+## 2. Local Setup
+
+### Prerequisites
+
+- **macOS, Linux, or Windows** for the Next.js application
+- Node.js 20+ and npm 10+
+- A Google Gemini API key
+- Git
+- **For the bundled local Gemma service:** macOS on Apple Silicon, Python 3.11+, approximately 16 GB of unified memory, and several GB of free disk space
+
+The bundled Gemma service uses MLX and can run locally only on macOS/Apple Silicon. Linux and Windows users can run the Next.js app locally and point `GEMMA_SERVICE_URL` to a separately hosted Gemma-compatible service.
+
+### 1. Clone and Install the Web App
+
+```bash
+git clone <your-repository-url>
+cd Recommendator
+npm install
+```
+
+Replace `<your-repository-url>` with the URL of this repository.
+
+### 2. Configure the Next.js Environment
+
+Create the local Next.js environment file from the template.
+
+**macOS/Linux:**
+
+```bash
+cp .env.example .env.local
+```
+
+**Windows PowerShell:**
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+Edit `.env.local` and set real values:
+
+```env
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMMA_SERVICE_URL=http://127.0.0.1:8000
+GEMMA_SERVICE_API_KEY=
+```
+
+Keep secrets in `.env.local`; it is git-ignored and must never use a `NEXT_PUBLIC_` prefix. The Gemini key is used only by the Next.js server. If `GEMMA_SERVICE_API_KEY` is set, use the exact same value in both the Next.js and Gemma service environments.
+
+### 3. Set Up the Gemma Service
+
+#### macOS/Apple Silicon local service
+
+From the repository root:
+
+```bash
+cd gemma-service
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+The Gemma service can optionally be configured with model overrides:
+
+```bash
+export GEMMA_BASE_MODEL=mlx-community/gemma-2-9b-it-4bit
+export GEMMA_ADAPTER_REPO=AdamLucek/gemma-2-9b-it-lora-yt-titles
+```
+
+Optional bearer authentication:
+
+```bash
+export GEMMA_SERVICE_API_KEY="your-local-secret"
+```
+
+#### Linux and Windows
+
+Do not start the bundled `gemma-service` locally on Linux or Windows; it uses MLX, which is not the supported native runtime for those platforms. Instead, deploy or run a compatible Gemma HTTP service elsewhere, set `GEMMA_SERVICE_URL` in `.env.local` to its HTTPS or reachable HTTP URL, and set `GEMMA_SERVICE_API_KEY` only if that service requires bearer authentication.
+
+Use the same value for `GEMMA_SERVICE_API_KEY` in `.env.local`. Leaving this variable unset or empty disables bearer authentication and is suitable only for local loopback development.
+
+Start the title service:
+
+```bash
+uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Verify it is running from a second terminal:
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+On the first generation request, the service downloads the 4-bit base model and LoRA adapter. This can take several minutes and requires network access.
+
+### 4. Start the Next.js App
+
+Keep the Gemma terminal running, open a second terminal at the repository root, and run:
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+### 5. Run a Local Production Build
+
+```bash
+npm run build
+npm start
+```
+
+The production app listens on `http://localhost:3000` by default. The Gemma service must still be running separately.
+
+### 6. Run Tests
+
+Run the Node.js API, validation, and UI/contrast tests:
+
+```bash
+npm test
+npm run lint
+npm run build
+```
+
+Run the standalone Gemma service tests:
+
+```bash
+gemma-service/.venv/bin/python -m unittest discover -s gemma-service/tests -v
+```
+
+A valid `.env.local` is not required for the mocked unit tests. Live generation requires a valid Gemini API key and a reachable Gemma service.
+
+### Local URL Summary
+
+| Process | URL |
+| :--- | :--- |
+| Next.js web app | `http://localhost:3000` |
+| Gemma title service | `http://127.0.0.1:8000` |
+| Gemma health check | `http://127.0.0.1:8000/health` |
+
+A browser cannot reach services running only on `localhost` inside a deployed Vercel environment. For deployment, the Gemma service needs a separately hosted HTTPS URL. A Gemini API key and all secret environment values belong only on the server.
+
+---
+
 ## 1. Intended Users & Features
 
 - **Intended users:** Independent musicians, filmmakers, video editors, and music/film channels preparing YouTube uploads.
@@ -22,32 +167,14 @@ Each section can be copied to the clipboard individually. If either provider fai
 
 ---
 
-## 2. Technology Stack
+## 3. Technology Stack
 
 | Layer | Technology | Responsibility |
 | :--- | :--- | :--- |
 | **Web Frontend** | Next.js 15 (App Router, JavaScript), React 19, Tailwind CSS v4, shadcn/ui-patterned primitives (`cva`, `clsx`, `tailwind-merge`, `lucide-react`) | Single-page Memphis UI, validation feedback, copy actions, partial-failure states |
 | **App Backend / Orchestrator** | Next.js Route Handler (`POST /api/generate`) | Validates input, calls Gemma service & Gemini API concurrently, normalizes responses and safe errors |
 | **Title Inference Service** | Standalone Python FastAPI + `uvicorn` + `mlx-lm` | Serves 4-bit Gemma 2 9B Instruct + converted PEFT LoRA weights on Apple Silicon via HTTP |
-| **Description & Hashtag Provider** | Google Gemini REST API (`gemini-2.5-flash` by default) | Structured JSON generation for YouTube description and normalized `#` hashtags |
-
----
-
-## 3. System Architecture
-
-Idea Machine keeps the Next.js web app and the Gemma 2 9B inference service cleanly separated over HTTP. When deployed to **Vercel**, the Next.js Route Handler runs on Vercel's server runtime and reaches the Gemma service via the server-only `GEMMA_SERVICE_URL` environment variable—**a locally running `localhost` Gemma service is only reachable during local development and cannot be called from Vercel**.
-
-```mermaid
-flowchart LR
-    U["Creator Browser (React UI)"] -->|"POST /api/generate"| API["Next.js Route Handler (Vercel / Node.js)"]
-    API -->|"Concurrent Call 1: POST /generate-titles (GEMMA_SERVICE_URL)"| GS["Separate Gemma Inference Service (FastAPI + mlx-lm)"]
-    GS -->|"4-bit Base + Converted LoRA"| GM["Gemma 2 9B IT + AdamLucek/gemma-2-9b-it-lora-yt-titles"]
-    API -->|"Concurrent Call 2: HTTPS generateContent (GEMINI_API_KEY)"| GEM["Google Gemini API"]
-    GM -->|"5 normalized titles"| GS
-    GS -->|"JSON { titles[5] }"| API
-    GEM -->|"JSON { description, hashtags[] }"| API
-    API -->|"Combined complete / partial / error JSON"| U
-```
+| **Description & Hashtag Provider** | Google Gemini REST API (`gemini-3.5-flash-lite` by default) | Structured JSON generation for YouTube description and normalized `#` hashtags |
 
 ---
 
@@ -188,13 +315,17 @@ sequenceDiagram
   - Original base model: `google/gemma-2-9b-it`.
   - License: `gemma` (subject to Google's Gemma Terms of Use).
   - Training dataset (`AdamLucek/youtube-titles`, `gemma2_9b_it_format` field): formatted as Gemma 2 Instruct user turns (`Create a YouTube title about …`) with **no system role** and **1 title per completion**.
-- **Apple Silicon Runtime & Quantization:**
-  - Served with `mlx-lm` using `mlx-community/gemma-2-9b-it-4bit` (4-bit quantization, `group_size: 64`) targeting an **Apple Silicon M2 Pro / 16 GB unified memory** MacBook Pro.
-  - `gemma-service/adapter_converter.py` automatically downloads the PEFT adapter weights, transposes/renames all 336 tensors (`lora_A.weight` / `lora_B.weight` → `lora_a` / `lora_b`), sets `scale = 2.0` (`lora_alpha / r`), and writes MLX-compatible `adapters.safetensors` + `adapter_config.json`.
+- **Title Runtime & Quantization:**
+  - The implemented local inference runtime is `mlx-lm` on Apple Silicon using `mlx-community/gemma-2-9b-it-4bit` (4-bit quantization, `group_size: 64`). This is the verified local Mac target and is also the default in `gemma-service/app.py`.
+  - `gemma-service/adapter_converter.py` downloads the PEFT adapter, transposes/renames all 336 tensors (`lora_A.weight` / `lora_B.weight` → `lora_a` / `lora_b`), sets `scale = 2.0` (`lora_alpha / r`), and writes MLX-compatible `adapters.safetensors` + `adapter_config.json`.
   - Because the LoRA emits one title per turn, `MlxTitleEngine.generate_titles` runs up to 8 short sampled completions (`max_tokens=48`, varying `temp` across `0.75–1.05`, `top_p=0.95`, `repetition_penalty=1.15`) until 5 unique cleaned titles are collected.
+- **Platform Support:**
+  - **macOS/Apple Silicon:** Runs the implemented MLX service locally. An M2 Pro or comparable chip with at least 16 GB of unified memory is recommended.
+  - **Linux and Windows:** The Next.js app can run locally, but the checked-in Gemma service currently depends on MLX and is not a native Linux/Windows runtime. On these platforms, run Next.js against a separately hosted or otherwise reachable Gemma-compatible HTTP service by setting `GEMMA_SERVICE_URL` and an optional matching `GEMMA_SERVICE_API_KEY`.
+  - A Linux/CUDA or Windows-compatible PEFT/runtime implementation would require additional code and model compatibility verification; the repository does not claim one is implemented.
 - **Known Limitations:**
-  - 4-bit Gemma 2 9B requires ~5+ GB of unified memory plus KV cache; it is intended for 16 GB+ Apple Silicon Macs (such as M2 Pro 16 GB) or a dedicated GPU host, and is not expected to run reliably on 8 GB Macs.
-  - First inference triggers model download (~5 GB) and cold load, so `gemma-client.js` uses a 60-second request timeout.
+  - 4-bit Gemma 2 9B requires approximately 5 GB or more for model weights plus additional memory for the runtime and KV cache. Availability varies by host and 8 GB machines may be unreliable.
+  - The first Gemma request downloads model assets and performs a cold load. The Next.js Gemma client allows 60 seconds for the title request.
 
 ---
 
@@ -240,74 +371,7 @@ Idea_Machine/
 
 ---
 
-## 9. Local Setup
-
-### Prerequisites
-- Node.js 20+ and npm 10+
-- Python 3.11+ on Apple Silicon (M2 Pro / 16 GB recommended for live Gemma inference)
-- A Google Gemini API key (`GEMINI_API_KEY`)
-
-### 1. Configure Environment Variables
-```bash
-cp .env.example .env.local
-```
-Edit `.env.local` (never commit this file):
-```env
-GEMINI_API_KEY=your_gemini_api_key
-GEMINI_MODEL=gemini-2.5-flash
-GEMMA_SERVICE_URL=http://127.0.0.1:8000
-GEMMA_SERVICE_API_KEY=
-```
-> Leaving `GEMMA_SERVICE_API_KEY` empty disables bearer authentication on the Gemma service and is intended for **local `127.0.0.1` development only**.
-
-### 2. Start the Gemma Title Service
-```bash
-cd gemma-service
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app:app --host 127.0.0.1 --port 8000
-```
-
-### 3. Start the Next.js Web App
-In a second terminal from the repository root:
-```bash
-npm install
-npm run dev
-```
-Open `http://localhost:3000`.
-
-### 4. Run Tests & Checks
-```bash
-npm test
-npm run lint
-npm run build
-gemma-service/.venv/bin/python -m unittest discover -s gemma-service/tests -v
-```
-
----
-
-## 10. Deployment (Vercel + Remote Gemma Host)
-
-1. **Host the Gemma service separately:** Vercel serverless functions cannot run a 9B model locally and **cannot reach `http://127.0.0.1:8000` on your MacBook**. Deploy the Gemma service to a reachable host (or expose a protected HTTPS endpoint with TLS + strong `GEMMA_SERVICE_API_KEY` bearer authentication). Never expose an unauthenticated local service to the public internet.
-2. **Deploy Next.js to Vercel:**
-   - Set server-only environment variables in Vercel Project Settings (never `NEXT_PUBLIC_`):
-     - `GEMINI_API_KEY`
-     - `GEMINI_MODEL` (optional, defaults to `gemini-2.5-flash`)
-     - `GEMMA_SERVICE_URL` (HTTPS URL of your reachable Gemma inference service)
-     - `GEMMA_SERVICE_API_KEY` (matching bearer token expected by the Gemma service)
-
----
-
-## 11. Frontend Design System
-
-Idea Machine implements a **Memphis Design** visual system: warm paper canvas (`#FFFEF7`) with subtle periwinkle confetti dots (`#6A7BB4`), thick `#111111` outlines, hard offset shadows, geometric display headings (`Futura` / `Jost` / `League Spartan`), distinct pink/teal/yellow section headers, and quiet paper reading surfaces for generated output. All foreground/background text pairs meet WCAG 2.2 AA contrast (`>= 4.5:1`), `prefers-reduced-motion` is honored, decorative geometry is marked `aria-hidden="true"`, and keyboard focus rings remain visible.
-
-See [frontend.md](frontend.md) for the complete authoritative visual specification.
-
----
-
-## 12. Troubleshooting, Security & Future Improvements
+## 9. Troubleshooting, Security & Future Improvements
 
 - **Gemma service returns `UNAVAILABLE`:** Verify `uvicorn app:app --host 127.0.0.1 --port 8000` is running and `GEMMA_SERVICE_URL` matches. Check `curl http://127.0.0.1:8000/health`.
 - **Gemma first request times out (`504`):** The first call downloads ~5 GB of 4-bit weights from Hugging Face. Run a warm-up request or pre-fetch the model before sending browser traffic.
