@@ -102,6 +102,13 @@ class TitleParserTests(unittest.TestCase):
             "Midnight Neon — Synthwave Short Film",
         )
         self.assertEqual(
+            clean_single_title(
+                "Exploring En Route to the House of War! | Series 1"
+                "<start_of_turn>model"
+            ),
+            "Exploring En Route to the House of War! | Series 1",
+        )
+        self.assertEqual(
             clean_single_title("- **Behind the Score**\nExtra line"),
             "Behind the Score",
         )

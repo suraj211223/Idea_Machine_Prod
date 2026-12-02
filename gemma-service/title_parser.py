@@ -2,7 +2,9 @@
 
 import re
 
-_TURN_END_RE = re.compile(r"<end_of_turn>|<eos>|<bos>", re.IGNORECASE)
+_TURN_BOUNDARY_RE = re.compile(
+    r"<(?:start_of_turn|end_of_turn|eos|bos)>", re.IGNORECASE
+)
 _LEADING_LIST_RE = re.compile(r"^(?:\d+[\.\)\:]\s*|[-*•]\s+)")
 _BOLD_WRAP_RE = re.compile(r"^\*\*(.+)\*\*$")
 
@@ -20,7 +22,7 @@ def clean_single_title(raw: str) -> str:
     """Extract and normalize one title from a LoRA completion."""
     if not isinstance(raw, str):
         return ""
-    text = _TURN_END_RE.sub("", raw).strip()
+    text = _TURN_BOUNDARY_RE.split(raw, maxsplit=1)[0].strip()
     # Keep the first non-empty line only; the adapter is trained on 1 title per turn.
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if not lines:
