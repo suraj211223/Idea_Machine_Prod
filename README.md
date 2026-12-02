@@ -10,6 +10,18 @@ Each section can be copied to the clipboard individually. If either provider fai
 
 ---
 
+## 1. Intended Users & Features
+
+- **Intended users:** Independent musicians, filmmakers, video editors, and music/film channels preparing YouTube uploads.
+- **Core features:**
+  - Single-page workspace with required **Song or Film Topic** (2–200 chars) and optional **Creative Context** (0–1000 chars).
+  - Client and server input validation with accessible inline error messages and focus management.
+  - Concurrent generation (`Promise.allSettled`) across the Gemma title service and Gemini metadata API.
+  - Partial-success handling and per-section retry (**Retry Titles** / **Retry Description & Hashtags**).
+  - One-click **Copy** buttons with `"Copied"` visual + accessible confirmation for Titles, Description, and Hashtags.
+
+---
+
 ## 2. Local Setup
 
 ### Prerequisites
@@ -152,18 +164,6 @@ A valid `.env.local` is not required for the mocked unit tests. Live generation 
 | Gemma health check | `http://127.0.0.1:8000/health` |
 
 A browser cannot reach services running only on `localhost` inside a deployed Vercel environment. For deployment, the Gemma service needs a separately hosted HTTPS URL. A Gemini API key and all secret environment values belong only on the server.
-
----
-
-## 1. Intended Users & Features
-
-- **Intended users:** Independent musicians, filmmakers, video editors, and music/film channels preparing YouTube uploads.
-- **Core features:**
-  - Single-page workspace with required **Song or Film Topic** (2–200 chars) and optional **Creative Context** (0–1000 chars).
-  - Client and server input validation with accessible inline error messages and focus management.
-  - Concurrent generation (`Promise.allSettled`) across the Gemma title service and Gemini metadata API.
-  - Partial-success handling and per-section retry (**Retry Titles** / **Retry Description & Hashtags**).
-  - One-click **Copy** buttons with `"Copied"` visual + accessible confirmation for Titles, Description, and Hashtags.
 
 ---
 
